@@ -93,7 +93,7 @@
         .file-upload-group {
             display: flex;
             gap: 10px;
-            margin-bottom: 20px;
+            margin-bottom: 12px;
             flex-wrap: wrap;
         }
 
@@ -115,6 +115,18 @@
             position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; height: 100%; width: 100%;
         }
 
+        .bg-tools-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .bg-tools-group button {
+            flex: 1;
+            padding: 9px 12px;
+            font-size: 0.82rem;
+        }
+
         .btn-group {
             display: flex; gap: 12px; margin-bottom: 20px; width: 100%; justify-content: center; flex-wrap: wrap;
         }
@@ -125,6 +137,7 @@
         }
 
         button:hover { background-color: var(--primary-hover); }
+        button:disabled { background-color: #cbd5e1; cursor: not-allowed; }
 
         .pagination-container {
             background: #f8fafc;
@@ -206,7 +219,7 @@
             </p>
         </div>
 
-        <div class="form-group"><label for="adminAccessToken">Jeton administrateur</label><input type="password" id="adminAccessToken" autocomplete="off" placeholder="Valeur ADMIN_TOKEN des propriétés du script" style="width:100%;padding:10px;box-sizing:border-box"><p style="font-size:13px">Saisi pour cette session uniquement. Ne partage pas ce jeton.</p></div>
+        <div class="form-group"><label for="adminAccessToken">Jeton administrateur</label><input type="password" id="adminAccessToken" autocomplete="off" placeholder="Valeur ADMIN_TOKEN des propriétés du script" style="width:100%;padding:10px;box-sizing:border-box"><p style="font-size:13px">Transmis de manière sécurisée (POST) pour cette session uniquement.</p></div>
         <div class="pagination-container">
             <button type="button" onclick="chargerTousLesMembres()" style="background-color: #0284c7; width: 100%; margin-bottom: 10px;">🔄 Charger les membres (Google Sheets)</button>
             <div class="pagination-controls">
@@ -217,13 +230,18 @@
         </div>
 
         <p id="loadStatus" role="status" aria-live="polite" style="font-size:14px;line-height:1.5"></p>
-        <p id="mediaStatus" role="status" aria-live="polite" style="font-size:14px;line-height:1.5"></p>
+        <p id="mediaStatus" role="status" aria-live="polite" style="font-size:14px;line-height:1.5;color:#9B1C1C;font-weight:500;"></p>
         <h2>Médias & Ajustement Photo</h2>
         <div class="file-upload-group">
             <div class="file-upload-btn">🖼️ Photo<input type="file" accept="image/jpeg,image/png,image/webp" onchange="handleImageUpload(event, 'photo')"></div>
             <div class="file-upload-btn">🏛️ Logo<input type="file" accept="image/jpeg,image/png,image/webp" onchange="handleImageUpload(event, 'logo')"></div>
             <div class="file-upload-btn">✍️ Sign.<input type="file" accept="image/jpeg,image/png,image/webp" onchange="handleImageUpload(event, 'signature')"></div>
             <div class="file-upload-btn">✉️ Cachet<input type="file" accept="image/jpeg,image/png,image/webp" onchange="handleImageUpload(event, 'stamp')"></div>
+        </div>
+
+        <div class="bg-tools-group">
+            <button type="button" id="removeBgBtn" onclick="supprimerFondPhoto()" style="background-color: #9B1C1C;">✨ Supprimer le fond (IA)</button>
+            <button type="button" id="restoreBgBtn" onclick="restaurerPhotoOriginale()" style="background-color: #64748b;" hidden>↩️ Photo originale</button>
         </div>
 
         <div class="form-group">
@@ -266,7 +284,7 @@
         <div class="form-group"><label>Validité</label><input type="text" id="validity" value="2026 – 2027" oninput="drawCards()"></div>
 
         <h2>Informations Verso</h2>
-        <div class="form-group"><label for="verificationUrl">URL de la Web App Apps Script</label><input type="url" id="verificationUrl" value="https://script.google.com/macros/s/AKfycbzu0l_je-3fJSuAOtwf9Z2JbsWFIn-p5dW8CN13cYqilKbVhTzcNJYt0oR4swnZVCE/exec"><p style="font-size:13px;line-height:1.5">Adresse du service utilisé pour charger les membres.</p></div>
+        <div class="form-group"><label for="verificationUrl">URL de la Web App Apps Script</label><input type="url" id="verificationUrl" value="https://script.google.com/macros/s/AKfycbzn5GoMw3FtMRCh-rIEDBQE0TykY8qtipeshCeNRFxmHySCYheFNJOH9L0WNi0Wi14/exec"><p style="font-size:13px;line-height:1.5">Adresse du service utilisé pour charger les membres.</p></div>
         <div class="form-group"><label for="publicVerificationUrl">URL de la page publique</label><input type="url" id="publicVerificationUrl" value="https://aseguimcasablanca.github.io/aseguim-verification/verifier.html" oninput="drawCards()"><p style="font-size:13px;line-height:1.5">Les nouveaux QR codes ouvrent cette page. Active GitHub Pages avant d’imprimer les nouvelles cartes.</p><p id="qrStatus" role="status" style="font-size:13px"></p></div>
         <div class="form-group"><label>En-tête Verso</label><input type="text" id="backHeader" value="ASEGUIM CASABLANCA" oninput="drawCards()"></div>
         <div class="form-group"><label>Sous-titre Verso</label><input type="text" id="backSubHeader" value="CARTE DE MEMBRE 2026 – 2027" oninput="drawCards()"></div>
@@ -282,9 +300,11 @@ Cette carte associative ne constitue pas une pièce d'identité.</textarea></div
 
     <div class="preview-panel">
         <p id="previewHelp" role="status" style="font-size:14px;line-height:1.5;text-align:center">Pour modifier la carte, télécharge ce fichier HTML puis ouvre-le dans Chrome ou Edge. L’aperçu des pièces jointes peut désactiver les fonctions interactives.</p>
-        <div class="btn-group"><button type="button" onclick="window.print()">Imprimer / PDF</button>
-            <button onclick="downloadSingleCard('frontCanvas', 'Recto')">💾 Recto (PNG)</button>
-            <button onclick="downloadSingleCard('backCanvas', 'Verso')" style="background-color: #0284c7;">💾 Verso (PNG)</button>
+        <div class="btn-group">
+            <button type="button" onclick="window.print()">Imprimer / PDF</button>
+            <button type="button" onclick="downloadSingleCard('frontCanvas', 'Recto')">💾 Recto (PNG)</button>
+            <button type="button" onclick="downloadSingleCard('backCanvas', 'Verso')" style="background-color: #0284c7;">💾 Verso (PNG)</button>
+            <button type="button" onclick="downloadBothCards()" style="background-color: #9B1C1C;">📦 Recto & Verso (PNG)</button>
         </div>
         <div class="canvas-workspace">
             <div class="card-container"><span class="card-label">Recto</span><canvas id="frontCanvas" width="540" height="850"></canvas></div>
@@ -321,7 +341,8 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         guineaGreen: '#009639'
     };
 
-    let userPhoto = new Image(), customLogo = new Image(), signatureImg = new Image(), stampImg = new Image();
+    let userPhoto = new Image(), originalUserPhoto = null, isBgRemoved = false;
+    let customLogo = new Image(), signatureImg = new Image(), stampImg = new Image();
     
     let listeMembres = [];
     let indexCourant = 0;
@@ -333,23 +354,25 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         document.getElementById('zoomVal').innerText = document.getElementById('photoScale').value;
     }
 
+    function updateBgButtons() {
+        const restoreBtn = document.getElementById('restoreBgBtn');
+        if (restoreBtn) restoreBtn.hidden = !isBgRemoved;
+    }
+
     function initializeCards() {
         drawCards();
-        // Chargement du Logo local
         const log = new Image();
         log.crossOrigin = "anonymous";
         log.onload = function() { customLogo = log; drawCards(); };
         log.onerror = function() { console.error("Erreur : Impossible de charger 'logo.png' dans le dossier local."); };
         log.src = 'logo.png';
 
-        // Chargement de la Signature locale
         const sig = new Image();
         sig.crossOrigin = "anonymous";
         sig.onload = function() { signatureImg = sig; drawCards(); };
         sig.onerror = function() { console.error("Erreur : Impossible de charger 'signature.png' dans le dossier local."); };
         sig.src = 'signature.png';
 
-        // Chargement du Cachet local
         const st = new Image();
         st.crossOrigin = "anonymous";
         st.onload = function() { stampImg = st; drawCards(); };
@@ -373,7 +396,12 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             const img=new Image();
             img.onload=()=>{
                 if(!isCurrent())return;
-                if(type==='photo')userPhoto=img;
+                if(type==='photo'){
+                    userPhoto=img;
+                    originalUserPhoto=img;
+                    isBgRemoved=false;
+                    updateBgButtons();
+                }
                 if(type==='logo')customLogo=img;
                 if(type==='signature')signatureImg=img;
                 if(type==='stamp')stampImg=img;
@@ -383,6 +411,77 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             img.src=reader.result;
         };
         reader.readAsDataURL(file);
+    }
+
+    // Détourage IA local de la photo de profil
+    // Détourage IA local de la photo de profil
+    let bgRemovalFn = null;
+    async function supprimerFondPhoto() {
+        const status = document.getElementById('mediaStatus');
+        const btn = document.getElementById('removeBgBtn');
+        if (!userPhoto || !userPhoto.naturalWidth) {
+            status.textContent = 'Importe ou charge d’abord une photo de profil.';
+            return;
+        }
+
+        const version = ++photoRequest;
+        btn.disabled = true;
+        btn.textContent = '⏳ Détourage en cours...';
+        status.textContent = 'Suppression du fond en cours (le premier lancement télécharge le modèle IA, ~20 s)...';
+
+        try {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = userPhoto.naturalWidth;
+            tempCanvas.height = userPhoto.naturalHeight;
+            tempCanvas.getContext('2d').drawImage(userPhoto, 0, 0);
+            const inputBlob = await new Promise((resolve, reject) => {
+                try {
+                    tempCanvas.toBlob(b => b ? resolve(b) : reject(new Error('Conversion impossible')), 'image/png');
+                } catch (e) {
+                    reject(e);
+                }
+            });
+
+            if (!bgRemovalFn) {
+                const mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm');
+                bgRemovalFn = mod.removeBackground || mod.default;
+            }
+
+            const resultBlob = await bgRemovalFn(inputBlob, {
+                publicPath: 'https://staticimgly.com/@imgly/background-removal-data/1.4.5/dist/'
+            });
+            if (version !== photoRequest) return;
+
+            const resultUrl = URL.createObjectURL(resultBlob);
+            const cleanImg = new Image();
+            cleanImg.onload = () => {
+                if (version !== photoRequest) return;
+                if (!originalUserPhoto) originalUserPhoto = userPhoto;
+                userPhoto = cleanImg;
+                isBgRemoved = true;
+                updateBgButtons();
+                status.textContent = 'Fond supprimé avec succès.';
+                drawCards();
+            };
+            cleanImg.src = resultUrl;
+        } catch (err) {
+            if (version !== photoRequest) return;
+            console.error(err);
+            status.textContent = 'Erreur technique : ' + (err && err.message ? err.message : err);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '✨ Supprimer le fond (IA)';
+        }
+    }
+
+    function restaurerPhotoOriginale() {
+        if (!originalUserPhoto) return;
+        photoRequest++;
+        userPhoto = originalUserPhoto;
+        isBgRemoved = false;
+        updateBgButtons();
+        document.getElementById('mediaStatus').textContent = 'Photo originale restaurée.';
+        drawCards();
     }
 
     function applyCardClipping(ctx) {
@@ -510,7 +609,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
     function drawFront() {
         const ctx=frontCtx;beginFace(ctx);
 
-        // 1. Même dégradé clair et lumineux que le verso
+        // 1. Dégradé clair et lumineux identique au verso
         ctx.fillStyle=gradient(ctx,[
             [0, cardTheme.primaryTint],
             [.55, cardTheme.bgBase],
@@ -539,8 +638,27 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             gradient(ctx,[[0, cardTheme.primarySoft], [1, cardTheme.primaryCorner]], 230, 0)
         );
 
-        // Logo & informations du panneau droit très contrastés
-        imageFit(ctx,customLogo,165,17,40,40);
+        // Cadre circulaire du logo sur le recto (identique au verso)
+        const logoCx = 185, logoCy = 37, logoR = 20;
+        ctx.fillStyle = cardTheme.bgPure;
+        ctx.beginPath();
+        ctx.arc(logoCx, logoCy, logoR + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(logoCx, logoCy, logoR, 0, Math.PI * 2);
+        ctx.clip();
+        imageFit(ctx, customLogo, logoCx - logoR, logoCy - logoR, logoR * 2, logoR * 2);
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(logoCx, logoCy, logoR + 0.5, 0, Math.PI * 2);
+        ctx.strokeStyle = cardTheme.gold;
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // Informations du panneau droit très contrastées
         textBox(ctx,val('assoName'),145,62,77,15,11,true,cardTheme.primary,'center');
         textBox(ctx,val('city'),145,80,77,14,7.5,false,cardTheme.textMuted,'center');
         textBox(ctx,'VALIDITÉ',148,101,71,9,5.8,true,cardTheme.primary,'center');
@@ -563,7 +681,16 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         ctx.stroke();
 
         ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.clip();
-        ctx.fillStyle='#F5EFEF';ctx.fillRect(cx-r,cy-r,2*r,2*r);
+        if (isBgRemoved) {
+            const photoGrad = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+            photoGrad.addColorStop(0, cardTheme.primaryTint);
+            photoGrad.addColorStop(1, cardTheme.bgBase);
+            ctx.fillStyle = photoGrad;
+        } else {
+            ctx.fillStyle = '#F5EFEF';
+        }
+        ctx.fillRect(cx-r,cy-r,2*r,2*r);
+
         if(userPhoto.naturalWidth) {
             const zoom=Number(val('photoScale'))||1;
             const scale=Math.max(2*r/userPhoto.naturalWidth,2*r/userPhoto.naturalHeight)*zoom;
@@ -637,7 +764,12 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             gradient(ctx,[[0,'rgba(155, 28, 28, 0.14)'],[1,'rgba(155, 28, 28, 0.04)']],230)
         );
 
-        // Contour circulaire du logo au verso avec anneau doré
+        // Contour circulaire du logo au verso avec médaillon blanc et anneau doré
+        ctx.fillStyle = cardTheme.bgPure;
+        ctx.beginPath();
+        ctx.arc(115, 32, 16.5, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.save();
         ctx.beginPath();
         ctx.arc(115,32,16,0,Math.PI*2);
@@ -712,27 +844,50 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         link.download = `${formattedName}_${suffix}_Portrait.png`;
         drawCards();
         try {
-            link.href=canvas.toDataURL('image/png');link.click();
+            link.href=canvas.toDataURL('image/png');
+            link.click();
         } catch {
             document.getElementById('mediaStatus').textContent='Export bloqué par les permissions d’une image distante. Importe les médias depuis ton ordinateur puis réessaie.';
         }
     }
 
+    function downloadBothCards() {
+        downloadSingleCard('frontCanvas', 'Recto');
+        setTimeout(() => {
+            downloadSingleCard('backCanvas', 'Verso');
+        }, 250);
+    }
+
+    // Requête sécurisée en POST (aucun jeton dans l'URL)
+    async function postAdminApi(bodyObj, signal) {
+        const u = new URL(val('verificationUrl'));
+        if (u.protocol !== 'https:') throw new Error('URL HTTPS invalide.');
+        u.search = '';
+        u.hash = '';
+
+        const response = await fetch(u.href, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(bodyObj),
+            signal: signal
+        });
+        if (!response.ok) throw new Error('Le service a répondu avec le code ' + response.status + '.');
+        return await response.json();
+    }
+
     async function chargerTousLesMembres() {
         const adminToken = val('adminAccessToken');
         if(!adminToken){document.getElementById('loadStatus').textContent='Saisis le jeton administrateur.';return;}
-        let urlWebappApp;
-        try {const u=new URL(val('verificationUrl'));if(u.protocol!=='https:')throw new Error();u.search='';u.hash='';u.searchParams.set('action','admin');u.searchParams.set('token',adminToken);urlWebappApp=u.href;}
+        try {const u=new URL(val('verificationUrl'));if(u.protocol!=='https:')throw new Error();}
         catch{document.getElementById('loadStatus').textContent='Renseigne l’URL HTTPS /exec de la Web App.';return;}
+
         if(memberLoadController)memberLoadController.abort();
         const controller=new AbortController();memberLoadController=controller;
         const status=document.getElementById('loadStatus');
-        status.textContent='Chargement des membres…';
+        status.textContent='Chargement sécurisé des membres…';
         const timeout=setTimeout(()=>controller.abort(),25000);
         try {
-            const response=await fetch(urlWebappApp,{signal:controller.signal});
-            if(!response.ok)throw new Error('Le service a répondu avec le code '+response.status+'.');
-            const data=await response.json();
+            const data = await postAdminApi({ action: 'admin', token: adminToken }, controller.signal);
             if(controller!==memberLoadController)return;
             if(!Array.isArray(data))throw new Error(data && data.error ? String(data.error) : 'Format inattendu : un tableau de membres est attendu.');
             if(data.some(m=>!m || typeof m!=='object' || Array.isArray(m)))throw new Error('Une fiche membre a un format invalide.');
@@ -742,9 +897,10 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             status.textContent=data.length+' membre(s) chargé(s). Les modifications du formulaire restent locales.';
         } catch(error) {
             if(controller!==memberLoadController)return;
-            status.textContent=error.name==='AbortError'?'Le chargement a dépassé 25 secondes. Réessaie.':'Chargement impossible : '+error.message+' Vérifie la connexion et l’accès à la Web App Google.';
+            status.textContent=error.name==='AbortError'?'Le chargement a dépassé 25 secondes. Réessaie.':'Chargement impossible : '+error.message;
         } finally {clearTimeout(timeout);}
     }
+
     const memberMapping={
         memberName:['Nom et Prénom'],
         memberId:['Numéro de Membre'],
@@ -761,7 +917,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         return '';
     }
     function clearMember() {
-        photoRequest++; userPhoto=new Image();
+        photoRequest++; userPhoto=new Image(); originalUserPhoto=null; isBgRemoved=false; updateBgButtons();
         Object.keys(memberMapping).forEach(id=>document.getElementById(id).value='');
         document.getElementById('photoScale').value='1';
         document.getElementById('photoOffsetX').value='0';
@@ -774,7 +930,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         document.getElementById('nextBtn').disabled=!listeMembres.length || indexCourant>=listeMembres.length-1;
     }
 
-    function afficherMembreActuel() {
+    async function afficherMembreActuel() {
         if(!listeMembres.length)return;
         clearMember();
         const m=listeMembres[indexCourant];
@@ -783,32 +939,67 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         const dateDisplay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):v;
         document.getElementById('validity').value=start && end ? dateDisplay(start)+' — '+dateDisplay(end) : 'À compléter';
         updatePagination();drawCards();
+
         const status=document.getElementById('mediaStatus');
         const raw=firstValue(m,['Photo','Photo de profil','Télécharger votre photo']);
         status.textContent='';
         if(!raw)return;
-        let photoUrl;
+
+        const version=photoRequest;
+        status.textContent='Chargement de la photo du membre…';
+
+        let photoSrc = '';
+        let driveId = '';
+
         try {
             const u=new URL(raw);
             if(!['https:','http:'].includes(u.protocol))throw new Error();
             if(u.hostname==='drive.google.com') {
-                const id=u.searchParams.get('id') || (u.pathname.match(/\/d\/([a-zA-Z0-9_-]+)/)||[])[1];
-                if(id && /^[a-zA-Z0-9_-]+$/.test(id))photoUrl='https://lh3.googleusercontent.com/d/'+id;
-                else photoUrl=u.href;
-            } else photoUrl=u.href;
-        } catch {status.textContent='Lien photo invalide. Importe la photo manuellement.';return;}
-        const version=photoRequest;
-        status.textContent='Chargement de la photo du membre…';
-        const img=new Image();img.crossOrigin='anonymous';
+                driveId = u.searchParams.get('id') || (u.pathname.match(/\/d\/([a-zA-Z0-9_-]+)/)||[])[1] || '';
+            }
+            photoSrc = u.href;
+        } catch {
+            status.textContent='Lien photo invalide. Importe la photo manuellement.';
+            return;
+        }
+
+        // Récupération sécurisée en POST via Apps Script pour obtenir une image Base64 sans blocage CORS
+        if (driveId && /^[a-zA-Z0-9_-]+$/.test(driveId)) {
+            try {
+                const json = await postAdminApi({
+                    action: 'photo',
+                    token: val('adminAccessToken'),
+                    id: driveId
+                });
+                if (version !== photoRequest) return;
+                if (json.dataUrl) {
+                    photoSrc = json.dataUrl;
+                } else {
+                    throw new Error(json.error || 'Erreur Drive');
+                }
+            } catch (e) {
+                photoSrc = 'https://lh3.googleusercontent.com/d/' + driveId;
+            }
+        }
+
+        const img=new Image();
+        img.crossOrigin='anonymous';
         img.onload=()=>{
             if(version!==photoRequest)return;
-            userPhoto=img;status.textContent='';drawCards();
+            userPhoto=img;
+            originalUserPhoto=img;
+            isBgRemoved=false;
+            updateBgButtons();
+            status.textContent='';
+            drawCards();
         };
         img.onerror=()=>{
             if(version!==photoRequest)return;
-            userPhoto=new Image();status.textContent='Photo inaccessible. Vérifie son partage Google Drive ou importe-la manuellement.';drawCards();
+            userPhoto=new Image();
+            status.textContent='Photo inaccessible. Vérifie son partage Google Drive ou importe-la manuellement.';
+            drawCards();
         };
-        img.src=photoUrl;
+        img.src=photoSrc;
     }
 
     function changerPage(pas) {
