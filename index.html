@@ -413,19 +413,25 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         reader.readAsDataURL(file);
     }
 
-    // Détourage IA autonome (bundle navigateur UMD sans conflit ESM)
-    function loadBgRemovalScript() {
-        return new Promise((resolve, reject) => {
-            if (window.imglyRemoveBackground) return resolve(window.imglyRemoveBackground);
-            const script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/dist/browser/index.umd.js';
-            script.onload = () => {
-                if (window.imglyRemoveBackground) resolve(window.imglyRemoveBackground);
-                else reject(new Error('Bibliothèque de détourage introuvable après chargement.'));
-            };
-            script.onerror = () => reject(new Error('Impossible de télécharger le script de détourage.'));
-            document.head.appendChild(script);
+    // Détourage IA officiel Google MediaPipe (aucune dépendance externe cassée)
+    let imageSegmenter = null;
+
+    async function getMediaPipeSegmenter() {
+        if (imageSegmenter) return imageSegmenter;
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        imageSegmenter = await vision.ImageSegmenter.createFromOptions(filesetResolver, {
+            baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
+                delegate: 'CPU'
+            },
+            runningMode: 'IMAGE',
+            outputCategoryMask: true,
+            outputConfidenceMasks: false
         });
+        return imageSegmenter;
     }
 
     async function supprimerFondPhoto() {
@@ -439,28 +445,36 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         const version = ++photoRequest;
         btn.disabled = true;
         btn.textContent = '⏳ Détourage en cours...';
-        status.textContent = 'Suppression du fond en cours (le premier lancement télécharge le modèle IA, ~20 s)...';
+        status.textContent = 'Suppression du fond en cours...';
 
         try {
-            const tempCanvas = document.createElement('canvas');
-            tempCanvas.width = userPhoto.naturalWidth;
-            tempCanvas.height = userPhoto.naturalHeight;
-            tempCanvas.getContext('2d').drawImage(userPhoto, 0, 0);
-            const inputBlob = await new Promise((resolve, reject) => {
-                try {
-                    tempCanvas.toBlob(b => b ? resolve(b) : reject(new Error('Conversion impossible')), 'image/png');
-                } catch (e) {
-                    reject(e);
-                }
-            });
+            const w = userPhoto.naturalWidth;
+            const h = userPhoto.naturalHeight;
 
-            const removeBackground = await loadBgRemovalScript();
-            const resultBlob = await removeBackground(inputBlob, {
-                publicPath: 'https://staticimgly.com/@imgly/background-removal-data/1.4.5/dist/'
-            });
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = w;
+            tempCanvas.height = h;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(userPhoto, 0, 0);
+
+            const segmenter = await getMediaPipeSegmenter();
+            const segmentationResult = segmenter.segment(tempCanvas);
+            const mask = segmentationResult.categoryMask.getAsUint8Array();
+
+            const imgData = tempCtx.getImageData(0, 0, w, h);
+            const pixels = imgData.data;
+
+            // Dans selfie_segmenter : 0 = personne, >0 = arrière-plan
+            for (let i = 0; i < mask.length; i++) {
+                if (mask[i] !== 0) {
+                    pixels[i * 4 + 3] = 0; // Rend l'arrière-plan transparent
+                }
+            }
+            tempCtx.putImageData(imgData, 0, 0);
+            segmentationResult.close();
+
             if (version !== photoRequest) return;
 
-            const resultUrl = URL.createObjectURL(resultBlob);
             const cleanImg = new Image();
             cleanImg.onload = () => {
                 if (version !== photoRequest) return;
@@ -471,7 +485,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
                 status.textContent = 'Fond supprimé avec succès.';
                 drawCards();
             };
-            cleanImg.src = resultUrl;
+            cleanImg.src = tempCanvas.toDataURL('image/png');
         } catch (err) {
             if (version !== photoRequest) return;
             console.error(err);
