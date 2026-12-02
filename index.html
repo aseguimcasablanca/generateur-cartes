@@ -413,8 +413,21 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         reader.readAsDataURL(file);
     }
 
-    // Détourage IA local de la photo de profil
-    let bgRemovalFn = null;
+    // Détourage IA autonome (bundle navigateur sans conflit de dépendances ESM)
+    function loadBgRemovalScript() {
+        return new Promise((resolve, reject) => {
+            if (window.imglyRemoveBackground) return resolve(window.imglyRemoveBackground);
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/dist/browser/index.umd.js';
+            script.onload = () => {
+                if (window.imglyRemoveBackground) resolve(window.imglyRemoveBackground);
+                else reject(new Error('Bibliothèque de détourage introuvable après chargement.'));
+            };
+            script.onerror = () => reject(new Error('Impossible de télécharger le script de détourage.'));
+            document.head.appendChild(script);
+        });
+    }
+
     async function supprimerFondPhoto() {
         const status = document.getElementById('mediaStatus');
         const btn = document.getElementById('removeBgBtn');
@@ -441,12 +454,8 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
                 }
             });
 
-            if (!bgRemovalFn) {
-                const mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm');
-                bgRemovalFn = mod.removeBackground || mod.default;
-            }
-
-            const resultBlob = await bgRemovalFn(inputBlob, {
+            const removeBackground = await loadBgRemovalScript();
+            const resultBlob = await removeBackground(inputBlob, {
                 publicPath: 'https://staticimgly.com/@imgly/background-removal-data/1.4.5/dist/'
             });
             if (version !== photoRequest) return;
@@ -472,7 +481,6 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             btn.textContent = '✨ Supprimer le fond (IA)';
         }
     }
-
     function restaurerPhotoOriginale() {
         if (!originalUserPhoto) return;
         photoRequest++;
