@@ -284,7 +284,7 @@
         <div class="form-group"><label>Validité</label><input type="text" id="validity" value="2026 – 2027" oninput="drawCards()"></div>
 
         <h2>Informations Verso</h2>
-        <div class="form-group"><label for="verificationUrl">URL de la Web App Apps Script</label><input type="url" id="verificationUrl" value="https://script.google.com/macros/s/AKfycbzn5GoMw3FtMRCh-rIEDBQE0TykY8qtipeshCeNRFxmHySCYheFNJOH9L0WNi0Wi14/exec"><p style="font-size:13px;line-height:1.5">Adresse du service utilisé pour charger les membres.</p></div>
+        <div class="form-group"><label for="verificationUrl">URL de la Web App Apps Script</label><input type="url" id="verificationUrl" value="https://script.google.com/macros/s/AKfycbzu0l_je-3fJSuAOtwf9Z2JbsWFIn-p5dW8CN13cYqilKbVhTzcNJYt0oR4swnZVCE/exec"><p style="font-size:13px;line-height:1.5">Adresse du service utilisé pour charger les membres.</p></div>
         <div class="form-group"><label for="publicVerificationUrl">URL de la page publique</label><input type="url" id="publicVerificationUrl" value="https://aseguimcasablanca.github.io/aseguim-verification/verifier.html" oninput="drawCards()"><p style="font-size:13px;line-height:1.5">Les nouveaux QR codes ouvrent cette page. Active GitHub Pages avant d’imprimer les nouvelles cartes.</p><p id="qrStatus" role="status" style="font-size:13px"></p></div>
         <div class="form-group"><label>En-tête Verso</label><input type="text" id="backHeader" value="ASEGUIM CASABLANCA" oninput="drawCards()"></div>
         <div class="form-group"><label>Sous-titre Verso</label><input type="text" id="backSubHeader" value="CARTE DE MEMBRE 2026 – 2027" oninput="drawCards()"></div>
@@ -413,7 +413,6 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         reader.readAsDataURL(file);
     }
 
-    // Détourage IA local de la photo de profil
     // Détourage IA local de la photo de profil
     let bgRemovalFn = null;
     async function supprimerFondPhoto() {
