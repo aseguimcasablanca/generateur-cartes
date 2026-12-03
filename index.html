@@ -281,13 +281,12 @@
         <div class="form-group"><label>Téléphone du Titulaire</label><input type="text" id="memberPhone" value="+212 6 00 00 00 00" oninput="drawCards()"></div>
         <div class="form-group"><label>Email du Titulaire (fiche uniquement)</label><input type="text" id="memberEmail" value="kaba@aseguim.org" oninput="drawCards()"></div>
         <div class="form-group"><label>Adresse</label><input type="text" id="memberAddress" value="Casablanca, Maroc" oninput="drawCards()"></div>
-        <div class="form-group"><label>Validité</label><input type="text" id="validity" value="2026 – 2027" oninput="drawCards()"></div>
 
         <h2>Informations Verso</h2>
-        <div class="form-group"><label for="verificationUrl">URL de la Web App Apps Script</label><input type="url" id="verificationUrl" value="https://script.google.com/macros/s/AKfycbzYYo2pGCpNvFhVj0sYzUm_D-FLbKOPVbfq42ovkEpdAlqbSE8otV3Vrnc0qxwEEEQ/exec"><p style="font-size:13px;line-height:1.5">Adresse du service utilisé pour charger les membres.</p></div>
+        <div class="form-group"><label for="verificationUrl">URL de la Web App Apps Script</label><input type="url" id="verificationUrl" value="https://script.google.com/macros/s/AKfycbzu0l_je-3fJSuAOtwf9Z2JbsWFIn-p5dW8CN13cYqilKbVhTzcNJYt0oR4swnZVCE/exec"><p style="font-size:13px;line-height:1.5">Adresse du service utilisé pour charger les membres.</p></div>
         <div class="form-group"><label for="publicVerificationUrl">URL de la page publique</label><input type="url" id="publicVerificationUrl" value="https://aseguimcasablanca.github.io/aseguim-verification/verifier.html" oninput="drawCards()"><p style="font-size:13px;line-height:1.5">Les nouveaux QR codes ouvrent cette page. Active GitHub Pages avant d’imprimer les nouvelles cartes.</p><p id="qrStatus" role="status" style="font-size:13px"></p></div>
         <div class="form-group"><label>En-tête Verso</label><input type="text" id="backHeader" value="ASEGUIM CASABLANCA" oninput="drawCards()"></div>
-        <div class="form-group"><label>Sous-titre Verso</label><input type="text" id="backSubHeader" value="CARTE DE MEMBRE 2026 – 2027" oninput="drawCards()"></div>
+        <div class="form-group"><label>Sous-titre Verso</label><input type="text" id="backSubHeader" value="CARTE DE MEMBRE" oninput="drawCards()"></div>
         <div class="form-group"><label>Conditions d'utilisation</label><textarea id="terms" oninput="drawCards()">Cette carte est strictement personnelle et demeure la propriété de l'ASEGUIM.
 En cas de perte, veuillez contacter immédiatement l'association.
 Cette carte associative ne constitue pas une pièce d'identité.</textarea></div>
@@ -413,7 +412,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         reader.readAsDataURL(file);
     }
 
-    // Détourage IA officiel Google MediaPipe (aucune dépendance externe cassée)
+    // Détourage IA haute précision avec masque de confiance et lissage des contours
     let imageSegmenter = null;
 
     async function getMediaPipeSegmenter() {
@@ -428,8 +427,8 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
                 delegate: 'CPU'
             },
             runningMode: 'IMAGE',
-            outputCategoryMask: true,
-            outputConfidenceMasks: false
+            outputCategoryMask: false,
+            outputConfidenceMasks: true
         });
         return imageSegmenter;
     }
@@ -444,34 +443,73 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
 
         const version = ++photoRequest;
         btn.disabled = true;
-        btn.textContent = '⏳ Détourage en cours...';
-        status.textContent = 'Suppression du fond en cours...';
+        btn.textContent = '⏳ Détourage fin en cours...';
+        status.textContent = 'Suppression et lissage des contours en cours...';
 
         try {
             const w = userPhoto.naturalWidth;
             const h = userPhoto.naturalHeight;
 
-            const tempCanvas = document.createElement('canvas');
-            tempCanvas.width = w;
-            tempCanvas.height = h;
-            const tempCtx = tempCanvas.getContext('2d');
-            tempCtx.drawImage(userPhoto, 0, 0);
+            // 1. Image source
+            const srcCanvas = document.createElement('canvas');
+            srcCanvas.width = w;
+            srcCanvas.height = h;
+            const srcCtx = srcCanvas.getContext('2d');
+            srcCtx.drawImage(userPhoto, 0, 0);
 
+            // 2. Segmentation par masque de confiance (valeurs flottantes 0.0 à 1.0)
             const segmenter = await getMediaPipeSegmenter();
-            const segmentationResult = segmenter.segment(tempCanvas);
-            const mask = segmentationResult.categoryMask.getAsUint8Array();
+            const segmentationResult = segmenter.segment(srcCanvas);
+            const confidenceMask = segmentationResult.confidenceMasks[0].getAsFloat32Array();
 
-            const imgData = tempCtx.getImageData(0, 0, w, h);
-            const pixels = imgData.data;
+            // 3. Création d'un masque alpha haute précision
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = w;
+            maskCanvas.height = h;
+            const maskCtx = maskCanvas.getContext('2d');
+            const maskImgData = maskCtx.createImageData(w, h);
+            const maskPixels = maskImgData.data;
 
-            // Dans selfie_segmenter : 0 = personne, >0 = arrière-plan
-            for (let i = 0; i < mask.length; i++) {
-                if (mask[i] !== 0) {
-                    pixels[i * 4 + 3] = 0; // Rend l'arrière-plan transparent
-                }
+            for (let i = 0; i < confidenceMask.length; i++) {
+                let conf = confidenceMask[i];
+                let alpha = Math.max(0, Math.min(1, (conf - 0.35) / (0.75 - 0.35)));
+                alpha = alpha * alpha * (3 - 2 * alpha);
+
+                const valAlpha = Math.round(alpha * 255);
+                maskPixels[i * 4] = 255;
+                maskPixels[i * 4 + 1] = 255;
+                maskPixels[i * 4 + 2] = 255;
+                maskPixels[i * 4 + 3] = valAlpha;
             }
-            tempCtx.putImageData(imgData, 0, 0);
+            maskCtx.putImageData(maskImgData, 0, 0);
             segmentationResult.close();
+
+            // 4. Lissage léger des bords
+            const blurRadius = Math.max(1, Math.round(Math.min(w, h) / 350));
+            const smoothMaskCanvas = document.createElement('canvas');
+            smoothMaskCanvas.width = w;
+            smoothMaskCanvas.height = h;
+            const smoothMaskCtx = smoothMaskCanvas.getContext('2d');
+            smoothMaskCtx.filter = `blur(${blurRadius}px)`;
+            smoothMaskCtx.drawImage(maskCanvas, 0, 0);
+
+            // 5. Découpe douce du sujet avec le masque lissé
+            const personCanvas = document.createElement('canvas');
+            personCanvas.width = w;
+            personCanvas.height = h;
+            const personCtx = personCanvas.getContext('2d');
+            personCtx.drawImage(srcCanvas, 0, 0);
+            personCtx.globalCompositeOperation = 'destination-in';
+            personCtx.drawImage(smoothMaskCanvas, 0, 0);
+
+            // 6. Composition finale sur fond blanc pur
+            const finalCanvas = document.createElement('canvas');
+            finalCanvas.width = w;
+            finalCanvas.height = h;
+            const finalCtx = finalCanvas.getContext('2d');
+            finalCtx.fillStyle = '#FFFFFF';
+            finalCtx.fillRect(0, 0, w, h);
+            finalCtx.drawImage(personCanvas, 0, 0);
 
             if (version !== photoRequest) return;
 
@@ -482,10 +520,10 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
                 userPhoto = cleanImg;
                 isBgRemoved = true;
                 updateBgButtons();
-                status.textContent = 'Fond supprimé avec succès.';
+                status.textContent = 'Fond supprimé avec contours lissés.';
                 drawCards();
             };
-            cleanImg.src = tempCanvas.toDataURL('image/png');
+            cleanImg.src = finalCanvas.toDataURL('image/png');
         } catch (err) {
             if (version !== photoRequest) return;
             console.error(err);
@@ -661,7 +699,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         );
 
         // Cadre circulaire du logo sur le recto (identique au verso)
-        const logoCx = 185, logoCy = 37, logoR = 20;
+        const logoCx = 185, logoCy = 46, logoR = 20;
         ctx.fillStyle = cardTheme.bgPure;
         ctx.beginPath();
         ctx.arc(logoCx, logoCy, logoR + 0.5, 0, Math.PI * 2);
@@ -680,11 +718,9 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         ctx.lineWidth = 0.9;
         ctx.stroke();
 
-        // Informations du panneau droit très contrastées
-        textBox(ctx,val('assoName'),145,62,77,15,11,true,cardTheme.primary,'center');
-        textBox(ctx,val('city'),145,80,77,14,7.5,false,cardTheme.textMuted,'center');
-        textBox(ctx,'VALIDITÉ',148,101,71,9,5.8,true,cardTheme.primary,'center');
-        textBox(ctx,val('validity'),148,112,71,13,8,true,cardTheme.textDark,'center');
+        // Informations du panneau droit (sans bloc Validité)
+        textBox(ctx,val('assoName'),145,73,77,15,11,true,cardTheme.primary,'center');
+        textBox(ctx,val('city'),145,91,77,14,7.5,false,cardTheme.textMuted,'center');
 
         // Titre de la carte en Rouge Cramoisi officiel
         textBox(ctx,val('cardTitle'),17,29,108,30,10,true,cardTheme.primary,'center');
@@ -703,14 +739,7 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         ctx.stroke();
 
         ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.clip();
-        if (isBgRemoved) {
-            const photoGrad = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
-            photoGrad.addColorStop(0, cardTheme.primaryTint);
-            photoGrad.addColorStop(1, cardTheme.bgBase);
-            ctx.fillStyle = photoGrad;
-        } else {
-            ctx.fillStyle = '#F5EFEF';
-        }
+        ctx.fillStyle = isBgRemoved ? cardTheme.bgPure : '#F5EFEF';
         ctx.fillRect(cx-r,cy-r,2*r,2*r);
 
         if(userPhoto.naturalWidth) {
@@ -957,9 +986,6 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         clearMember();
         const m=listeMembres[indexCourant];
         for(const [id,keys] of Object.entries(memberMapping))document.getElementById(id).value=firstValue(m,keys);
-        const start=firstValue(m,['Date de début']), end=firstValue(m,['Date d’expiration']);
-        const dateDisplay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):v;
-        document.getElementById('validity').value=start && end ? dateDisplay(start)+' — '+dateDisplay(end) : 'À compléter';
         updatePagination();drawCards();
 
         const status=document.getElementById('mediaStatus');
