@@ -177,6 +177,89 @@
             color: #475569;
         }
 
+        /* Styles de la barre de recherche membre */
+        .search-box-wrapper {
+            position: relative;
+            margin-top: 12px;
+            text-align: left;
+        }
+
+        .search-input-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .search-input-row input {
+            flex: 1;
+            padding: 8px 10px;
+            font-size: 0.88rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #ffffff;
+        }
+
+        .search-input-row input:disabled {
+            background: #f1f5f9;
+            cursor: not-allowed;
+        }
+
+        .clear-search-btn {
+            padding: 8px 10px;
+            background-color: #64748b;
+            font-size: 0.82rem;
+            line-height: 1;
+        }
+
+        .clear-search-btn:hover {
+            background-color: #475569;
+        }
+
+        .search-results {
+            margin-top: 6px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            max-height: 210px;
+            overflow-y: auto;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+
+        .search-result-item {
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            color: var(--text);
+            padding: 8px 10px;
+            border-bottom: 1px solid #f1f5f9;
+            border-radius: 0;
+            font-weight: 500;
+            font-size: 0.84rem;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .search-result-item:last-child {
+            border-bottom: none;
+        }
+
+        .search-result-item:hover {
+            background-color: #f0f9ff;
+            color: #0369a1;
+        }
+
+        .search-result-meta {
+            font-size: 0.76rem;
+            color: #64748b;
+        }
+
+        .search-empty {
+            padding: 8px 10px;
+            font-size: 0.82rem;
+            color: #64748b;
+        }
+
         .canvas-workspace { display: flex; flex-direction: column; gap: 30px; align-items: center; }
         .card-container { display: flex; flex-direction: column; align-items: center; gap: 12px; }
         .card-label { font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 1px; font-size: 0.85rem; }
@@ -226,6 +309,15 @@
                 <button type="button" id="prevBtn" onclick="changerPage(-1)" disabled>◀ Précédent</button>
                 <span id="pageInfo">Aucun membre chargé</span>
                 <button type="button" id="nextBtn" onclick="changerPage(1)" disabled>Suivant ▶</button>
+            </div>
+
+            <div class="search-box-wrapper">
+                <label for="memberSearchInput" style="font-size: 0.8rem; margin-bottom: 4px; color: #475569;">🔍 Rechercher un membre (nom ou n°)</label>
+                <div class="search-input-row">
+                    <input type="text" id="memberSearchInput" placeholder="Ex : Kaba ou CASA-2026-0001" oninput="rechercherMembre()" disabled>
+                    <button type="button" id="clearSearchBtn" class="clear-search-btn" onclick="effacerRecherche()" title="Effacer la recherche" hidden>✕</button>
+                </div>
+                <div id="memberSearchResults" class="search-results" hidden></div>
             </div>
         </div>
 
@@ -348,6 +440,10 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
     let photoRequest = 0;
     let memberLoadController = null;
     const mediaRequests = {};
+
+    // Cache des fonds (dégradé + motifs) pour un rendu strictement identique sur toutes les cartes
+    let cachedFrontBg = null;
+    let cachedBackBg = null;
 
     function updateZoomLabel() {
         document.getElementById('zoomVal').innerText = document.getElementById('photoScale').value;
@@ -559,50 +655,8 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         ctx.clip();
     }
 
-    // Motifs géométriques subtils en filigrane (hexagones & rosaces institutionnelles)
-    function drawCardMotifs(ctx) {
-        ctx.save();
-        const r = 13;
-        const h = r * Math.sin(Math.PI / 3);
-        ctx.strokeStyle = 'rgba(155, 28, 28, 0.045)';
-        ctx.lineWidth = 0.6;
-
-        for (let y = -10; y < 370; y += h * 1.5) {
-            const row = Math.round(y / (h * 1.5));
-            const offset = (row % 2 === 0) ? 0 : r * 1.5;
-            for (let x = -10 + offset; x < 245; x += r * 3) {
-                ctx.beginPath();
-                for (let i = 0; i < 6; i++) {
-                    const angle = (Math.PI / 3) * i;
-                    const hx = x + (r - 2) * Math.cos(angle);
-                    const hy = y + (r - 2) * Math.sin(angle);
-                    if (i === 0) ctx.moveTo(hx, hy);
-                    else ctx.lineTo(hx, hy);
-                }
-                ctx.closePath();
-                ctx.stroke();
-            }
-        }
-
-        // Grands cercles filigranes décoratifs
-        ctx.strokeStyle = 'rgba(155, 28, 28, 0.055)';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.arc(35, 315, 68, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(35, 315, 54, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.restore();
-    }
-
     function val(id) { return document.getElementById(id).value.trim(); }
 
-    function beginFace(ctx) {
-        ctx.save(); ctx.clearRect(0,0,cardWidth,cardHeight);
-        applyCardClipping(ctx); ctx.scale(cardWidth / 230, cardHeight / 354);
-    }
     function path(ctx,d,fill) {ctx.fillStyle=fill;ctx.fill(new Path2D(d));}
     function socialIcon(ctx,platform,x,y,size) {
         ctx.save();ctx.translate(x,y);ctx.scale(size/24,size/24);
@@ -666,37 +720,101 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         ctx.restore();
     }
 
-    function drawFront() {
-        const ctx=frontCtx;beginFace(ctx);
+    function renderBaseBackground(isFront) {
+        const bgCanvas = document.createElement('canvas');
+        bgCanvas.width = cardWidth;
+        bgCanvas.height = cardHeight;
+        const ctx = bgCanvas.getContext('2d');
 
-        // 1. Dégradé clair et lumineux identique au verso
-        ctx.fillStyle=gradient(ctx,[
+        applyCardClipping(ctx);
+        ctx.scale(cardWidth / 230, cardHeight / 354);
+
+        // 1. Dégradé de base identique Recto et Verso
+        ctx.fillStyle = gradient(ctx, [
             [0, cardTheme.primaryTint],
-            [.55, cardTheme.bgBase],
+            [0.55, cardTheme.bgBase],
             [1, cardTheme.bgPure]
         ], 92);
-        ctx.fillRect(0,0,230,354);
+        ctx.fillRect(0, 0, 230, 354);
 
-        // Motifs géométriques subtils sur le fond
-        drawCardMotifs(ctx);
+        // 2. Motifs géométriques nets et réguliers (contraste renforcé pour l'impression PVC)
+        ctx.save();
+        const r = 13;
+        const h = r * Math.sin(Math.PI / 3);
+        ctx.strokeStyle = 'rgba(155, 28, 28, 0.085)';
+        ctx.lineWidth = 0.85;
 
-        // Fin liseré latéral gauche rouge cramoisi officiel
-        path(ctx,'M0 0H5V354H0Z', cardTheme.primary);
+        for (let y = -10; y < 370; y += h * 1.5) {
+            const row = Math.round(y / (h * 1.5));
+            const offset = (row % 2 === 0) ? 0 : r * 1.5;
+            for (let x = -10 + offset; x < 245; x += r * 3) {
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const angle = (Math.PI / 3) * i;
+                    const hx = x + (r - 2) * Math.cos(angle);
+                    const hy = y + (r - 2) * Math.sin(angle);
+                    if (i === 0) ctx.moveTo(hx, hy);
+                    else ctx.lineTo(hx, hy);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+        }
 
-        // Zone droite douce sans ligne de séparation dorée verticale
-        path(ctx,'M139 0H230V129C204 140 190 157 190 192V354H135V0Z',
-            gradient(ctx,[[0, 'rgba(255, 255, 255, 0.35)'], [1, 'rgba(251, 234, 234, 0.65)']], 230)
-        );
+        // Grands cercles filigranes décoratifs
+        ctx.strokeStyle = 'rgba(155, 28, 28, 0.09)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(35, 315, 68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(35, 315, 54, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
 
-        // Ruban guinéen : rouge, jaune, vert
-        path(ctx,'M230 129C204 140 188 157 188 192V354H191V195C191 161 206 148 230 137Z', cardTheme.guineaRed);
-        path(ctx,'M230 137C206 148 191 161 191 195V354H194V198C194 168 208 155 230 145Z', cardTheme.guineaYellow);
-        path(ctx,'M230 145C208 155 194 168 194 198V354H197V201C197 174 210 161 230 153Z', cardTheme.guineaGreen);
+        if (isFront) {
+            // Fin liseré latéral gauche rouge cramoisi officiel
+            path(ctx, 'M0 0H5V354H0Z', cardTheme.primary);
 
-        // Coin inférieur droit en dégradé rose poudré doux
-        path(ctx,'M230 153C210 161 197 174 197 201V354H230Z',
-            gradient(ctx,[[0, cardTheme.primarySoft], [1, cardTheme.primaryCorner]], 230, 0)
-        );
+            // Zone droite douce
+            path(ctx, 'M139 0H230V129C204 140 190 157 190 192V354H135V0Z',
+                gradient(ctx, [[0, 'rgba(255, 255, 255, 0.35)'], [1, 'rgba(251, 234, 234, 0.65)']], 230)
+            );
+
+            // Ruban guinéen : rouge, jaune, vert
+            path(ctx, 'M230 129C204 140 188 157 188 192V354H191V195C191 161 206 148 230 137Z', cardTheme.guineaRed);
+            path(ctx, 'M230 137C206 148 191 161 191 195V354H194V198C194 168 208 155 230 145Z', cardTheme.guineaYellow);
+            path(ctx, 'M230 145C208 155 194 168 194 198V354H197V201C197 174 210 161 230 153Z', cardTheme.guineaGreen);
+
+            // Coin inférieur droit en dégradé rose poudré doux
+            path(ctx, 'M230 153C210 161 197 174 197 201V354H230Z',
+                gradient(ctx, [[0, cardTheme.primarySoft], [1, cardTheme.primaryCorner]], 230, 0)
+            );
+        } else {
+            // Ruban guinéen dans l’angle supérieur gauche (Verso)
+            path(ctx, 'M31 0H34V90C34 119 23 134 0 146V140C21 129 31 113 31 89Z', cardTheme.guineaRed);
+            path(ctx, 'M34 0H37V91C37 123 25 139 0 152V146C23 134 34 119 34 90Z', cardTheme.guineaYellow);
+            path(ctx, 'M37 0H40V92C40 127 27 144 0 158V152C25 139 37 123 37 91Z', cardTheme.guineaGreen);
+
+            // Courbe décorative inférieure droite en cramoisi translucide
+            path(ctx, 'M143 354C118 327 115 296 137 272C165 242 207 247 230 269V354Z',
+                gradient(ctx, [[0, 'rgba(155, 28, 28, 0.16)'], [1, 'rgba(155, 28, 28, 0.05)']], 230)
+            );
+        }
+
+        return bgCanvas;
+    }
+
+    function drawFront() {
+        const ctx = frontCtx;
+        ctx.save();
+        ctx.clearRect(0, 0, cardWidth, cardHeight);
+
+        if (!cachedFrontBg) cachedFrontBg = renderBaseBackground(true);
+        ctx.drawImage(cachedFrontBg, 0, 0);
+
+        applyCardClipping(ctx);
+        ctx.scale(cardWidth / 230, cardHeight / 354);
 
         // Cadre circulaire du logo sur le recto (identique au verso)
         const logoCx = 185, logoCy = 46, logoR = 20;
@@ -719,63 +837,63 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
         ctx.stroke();
 
         // Informations du panneau droit (sans bloc Validité)
-        textBox(ctx,val('assoName'),145,73,77,15,11,true,cardTheme.primary,'center');
-        textBox(ctx,val('city'),145,91,77,14,7.5,false,cardTheme.textMuted,'center');
+        textBox(ctx, val('assoName'), 145, 73, 77, 15, 11, true, cardTheme.primary, 'center');
+        textBox(ctx, val('city'), 145, 91, 77, 14, 7.5, false, cardTheme.textMuted, 'center');
 
         // Titre de la carte en Rouge Cramoisi officiel
-        textBox(ctx,val('cardTitle'),17,29,108,30,10,true,cardTheme.primary,'center');
+        textBox(ctx, val('cardTitle'), 17, 29, 108, 30, 10, true, cardTheme.primary, 'center');
 
         // Photo circulaire avec double anneau blanc/cramoisi et liseré doré
-        const cx=78,cy=132,r=56;
-        ctx.fillStyle=cardTheme.bgPure;
-        ctx.beginPath();ctx.arc(cx,cy,r+5,0,Math.PI*2);ctx.fill();
-        ctx.strokeStyle=cardTheme.primary;
-        ctx.lineWidth=1.5;
+        const cx = 78, cy = 132, r = 56;
+        ctx.fillStyle = cardTheme.bgPure;
+        ctx.beginPath(); ctx.arc(cx, cy, r + 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = cardTheme.primary;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        ctx.beginPath();ctx.arc(cx,cy,r+2,0,Math.PI*2);
-        ctx.strokeStyle=cardTheme.gold;
-        ctx.lineWidth=0.7;
+        ctx.beginPath(); ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+        ctx.strokeStyle = cardTheme.gold;
+        ctx.lineWidth = 0.7;
         ctx.stroke();
 
-        ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.clip();
+        ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
         ctx.fillStyle = isBgRemoved ? cardTheme.bgPure : '#F5EFEF';
-        ctx.fillRect(cx-r,cy-r,2*r,2*r);
+        ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
 
-        if(userPhoto.naturalWidth) {
-            const zoom=Number(val('photoScale'))||1;
-            const scale=Math.max(2*r/userPhoto.naturalWidth,2*r/userPhoto.naturalHeight)*zoom;
-            const w=userPhoto.naturalWidth*scale,h=userPhoto.naturalHeight*scale;
-            ctx.drawImage(userPhoto,cx-w/2+Number(val('photoOffsetX')),cy-h/2+Number(val('photoOffsetY')),w,h);
+        if (userPhoto.naturalWidth) {
+            const zoom = Number(val('photoScale')) || 1;
+            const scale = Math.max(2 * r / userPhoto.naturalWidth, 2 * r / userPhoto.naturalHeight) * zoom;
+            const w = userPhoto.naturalWidth * scale, h = userPhoto.naturalHeight * scale;
+            ctx.drawImage(userPhoto, cx - w / 2 + Number(val('photoOffsetX')), cy - h / 2 + Number(val('photoOffsetY')), w, h);
         } else {
-            textBox(ctx,'PHOTO',cx-r,cy-5,2*r,15,11,false,cardTheme.textMuted,'center');
+            textBox(ctx, 'PHOTO', cx - r, cy - 5, 2 * r, 15, 11, false, cardTheme.textMuted, 'center');
         }
         ctx.restore();
 
         // Identité du membre bien lisible
-        textBox(ctx,val('memberName').toUpperCase(),20,201,160,32,14,true,cardTheme.textDark,'center');
-        textBox(ctx,val('memberRole'),20,237,160,19,9,true,cardTheme.primary,'center');
+        textBox(ctx, val('memberName').toUpperCase(), 20, 201, 160, 32, 14, true, cardTheme.textDark, 'center');
+        textBox(ctx, val('memberRole'), 20, 237, 160, 19, 9, true, cardTheme.primary, 'center');
 
         // Filet de séparation doux
-        ctx.strokeStyle=cardTheme.divider;ctx.lineWidth=.6;
-        ctx.beginPath();ctx.moveTo(22,256);ctx.lineTo(179,256);ctx.stroke();
+        ctx.strokeStyle = cardTheme.divider; ctx.lineWidth = 0.6;
+        ctx.beginPath(); ctx.moveTo(22, 256); ctx.lineTo(179, 256); ctx.stroke();
 
         // Coordonnées
-        const rows=[['N° MEMBRE',val('memberId')],['TÉLÉPHONE',val('memberPhone')],['ADRESSE',val('memberAddress')]];
-        let y=263;
-        for(const [label,value] of rows) {
-            const h=label==='ADRESSE'?20:11;
-            textBox(ctx,label,22,y+1,47,h,6.2,true,cardTheme.primary);
-            textBox(ctx,value,73,y,107,h,7.8,false,cardTheme.textDark);
-            y+=h+2;
+        const rows = [['N° MEMBRE', val('memberId')], ['TÉLÉPHONE', val('memberPhone')], ['ADRESSE', val('memberAddress')]];
+        let y = 263;
+        for (const [label, value] of rows) {
+            const h = label === 'ADRESSE' ? 20 : 11;
+            textBox(ctx, label, 22, y + 1, 47, h, 6.2, true, cardTheme.primary);
+            textBox(ctx, value, 73, y, 107, h, 7.8, false, cardTheme.textDark);
+            y += h + 2;
         }
 
         // Signature & Cachet
-        textBox(ctx,val('signTitle'),55,313,126,10,5.5,false,cardTheme.textMuted,'center');
-        imageFit(ctx,signatureImg,59,326,77,24);
+        textBox(ctx, val('signTitle'), 55, 313, 126, 10, 5.5, false, cardTheme.textMuted, 'center');
+        imageFit(ctx, signatureImg, 59, 326, 77, 24);
         ctx.save();
-        ctx.globalCompositeOperation='multiply';
-        imageFit(ctx,stampImg,59 + 77 * 0.70,321,33,31);
+        ctx.globalCompositeOperation = 'multiply';
+        imageFit(ctx, stampImg, 59 + 77 * 0.70, 321, 33, 31);
         ctx.restore();
         ctx.restore();
     }
@@ -792,28 +910,15 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
     let cachedQrValue='', cachedQrCanvas=null;
 
     function drawBack() {
-        const ctx=backCtx;beginFace(ctx);
+        const ctx = backCtx;
+        ctx.save();
+        ctx.clearRect(0, 0, cardWidth, cardHeight);
 
-        // Dégradé clair du Verso
-        ctx.fillStyle=gradient(ctx,[
-            [0, cardTheme.primaryTint],
-            [.55, cardTheme.bgBase],
-            [1, cardTheme.bgPure]
-        ],92);
-        ctx.fillRect(0,0,230,354);
+        if (!cachedBackBg) cachedBackBg = renderBaseBackground(false);
+        ctx.drawImage(cachedBackBg, 0, 0);
 
-        // Motifs géométriques subtils sur le fond
-        drawCardMotifs(ctx);
-
-        // Ruban guinéen dans l’angle supérieur gauche
-        path(ctx,'M31 0H34V90C34 119 23 134 0 146V140C21 129 31 113 31 89Z', cardTheme.guineaRed);
-        path(ctx,'M34 0H37V91C37 123 25 139 0 152V146C23 134 34 119 34 90Z', cardTheme.guineaYellow);
-        path(ctx,'M37 0H40V92C40 127 27 144 0 158V152C25 139 37 123 37 91Z', cardTheme.guineaGreen);
-
-        // Courbe décorative inférieure droite en cramoisi translucide
-        path(ctx,'M143 354C118 327 115 296 137 272C165 242 207 247 230 269V354Z',
-            gradient(ctx,[[0,'rgba(155, 28, 28, 0.14)'],[1,'rgba(155, 28, 28, 0.04)']],230)
-        );
+        applyCardClipping(ctx);
+        ctx.scale(cardWidth / 230, cardHeight / 354);
 
         // Contour circulaire du logo au verso avec médaillon blanc et anneau doré
         ctx.fillStyle = cardTheme.bgPure;
@@ -823,60 +928,60 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
 
         ctx.save();
         ctx.beginPath();
-        ctx.arc(115,32,16,0,Math.PI*2);
+        ctx.arc(115, 32, 16, 0, Math.PI * 2);
         ctx.clip();
-        imageFit(ctx,customLogo,99,16,32,32);
+        imageFit(ctx, customLogo, 99, 16, 32, 32);
         ctx.restore();
         ctx.beginPath();
-        ctx.arc(115,32,16.5,0,Math.PI*2);
-        ctx.strokeStyle=cardTheme.gold;
-        ctx.lineWidth=0.8;
+        ctx.arc(115, 32, 16.5, 0, Math.PI * 2);
+        ctx.strokeStyle = cardTheme.gold;
+        ctx.lineWidth = 0.8;
         ctx.stroke();
 
-        if(!customLogo.naturalWidth)textBox(ctx,val('assoName'),77,24,76,17,12,true,cardTheme.primary,'center');
-        textBox(ctx,val('backHeader'),42,56,176,18,11,true,cardTheme.primary,'center');
-        textBox(ctx,val('backSubHeader'),42,77,176,13,7.8,true,cardTheme.gold,'center');
-        textBox(ctx,val('assoDef'),40,98,178,26,7,false,cardTheme.textMuted,'center');
+        if (!customLogo.naturalWidth) textBox(ctx, val('assoName'), 77, 24, 76, 17, 12, true, cardTheme.primary, 'center');
+        textBox(ctx, val('backHeader'), 42, 56, 176, 18, 11, true, cardTheme.primary, 'center');
+        textBox(ctx, val('backSubHeader'), 42, 77, 176, 13, 7.8, true, cardTheme.gold, 'center');
+        textBox(ctx, val('assoDef'), 40, 98, 178, 26, 7, false, cardTheme.textMuted, 'center');
 
         // Séparateur bordeaux clair
-        ctx.strokeStyle=cardTheme.divider;ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(40,132);ctx.lineTo(211,132);ctx.stroke();
+        ctx.strokeStyle = cardTheme.divider; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(40, 132); ctx.lineTo(211, 132); ctx.stroke();
 
-        textBox(ctx,'Conditions d’utilisation',27,142,176,14,9,true,cardTheme.primary,'center');
-        textBox(ctx,val('terms'),27,160,176,37,7.2,false,cardTheme.textDark,'center');
+        textBox(ctx, 'Conditions d’utilisation', 27, 142, 176, 14, 9, true, cardTheme.primary, 'center');
+        textBox(ctx, val('terms'), 27, 160, 176, 37, 7.2, false, cardTheme.textDark, 'center');
 
         // Email avec icône + réseaux sociaux alignés
-        const contactRows=[['email','assocEmailInput'],['instagram','instagramAccount'],['facebook','facebookPage'],['tiktok','tiktokAccount']];
-        contactRows.forEach(([platform,field],index)=>{
-            const y=200+index*10.5;
-            const isEmail=platform==='email';
-            socialIcon(ctx,platform,53,y,8);
-            textBox(ctx,val(field),66,y,142,9.5,isEmail?7.2:7,isEmail,isEmail?cardTheme.primary:cardTheme.textDark);
+        const contactRows = [['email', 'assocEmailInput'], ['instagram', 'instagramAccount'], ['facebook', 'facebookPage'], ['tiktok', 'tiktokAccount']];
+        contactRows.forEach(([platform, field], index) => {
+            const y = 200 + index * 10.5;
+            const isEmail = platform === 'email';
+            socialIcon(ctx, platform, 53, y, 8);
+            textBox(ctx, val(field), 66, y, 142, 9.5, isEmail ? 7.2 : 7, isEmail, isEmail ? cardTheme.primary : cardTheme.textDark);
         });
 
-        const payload=qrPayload(), status=document.getElementById('qrStatus');
-        const link=verificationLink();
-        if(payload && payload.length<=800) {
+        const payload = qrPayload(), status = document.getElementById('qrStatus');
+        const link = verificationLink();
+        if (payload && payload.length <= 800) {
             try {
-                if(payload!==cachedQrValue || !cachedQrCanvas) {
-                    const qr=new QRious({value:payload,size:600,level:'M',padding:60});
-                    cachedQrCanvas=qr.canvas;cachedQrValue=payload;
+                if (payload !== cachedQrValue || !cachedQrCanvas) {
+                    const qr = new QRious({ value: payload, size: 600, level: 'M', padding: 60 });
+                    cachedQrCanvas = qr.canvas; cachedQrValue = payload;
                 }
-                ctx.save();ctx.imageSmoothingEnabled=false;
-                ctx.drawImage(cachedQrCanvas,78,252,72,72);
+                ctx.save(); ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(cachedQrCanvas, 78, 252, 72, 72);
                 ctx.restore();
-                status.textContent=link?'QR généré automatiquement : il ouvre la page de vérification du membre.':'QR généré hors connexion : il contient uniquement le numéro de membre, sans certification en ligne.';
-                textBox(ctx,link?'Scanner pour vérifier':'Identification du membre',48,244,134,8,6,true,cardTheme.primary,'center');
+                status.textContent = link ? 'QR généré automatiquement : il ouvre la page de vérification du membre.' : 'QR généré hors connexion : il contient uniquement le numéro de membre, sans certification en ligne.';
+                textBox(ctx, link ? 'Scanner pour vérifier' : 'Identification du membre', 48, 244, 134, 8, 6, true, cardTheme.primary, 'center');
             } catch {
-                status.textContent='Impossible de générer ce QR code.';
-                textBox(ctx,'QR indisponible',78,278,74,20,8,false,cardTheme.textMuted,'center');
+                status.textContent = 'Impossible de générer ce QR code.';
+                textBox(ctx, 'QR indisponible', 78, 278, 74, 20, 8, false, cardTheme.textMuted, 'center');
             }
         } else {
-            status.textContent=!val('memberPublicId')?'Charge un membre après avoir initialisé la vérification dans Apps Script.':payload.length>800?'L’adresse est trop longue pour ce format de carte.':'Vérifie l’URL HTTPS de la Web App et l’identifiant de vérification du membre.';
-            textBox(ctx,'QR à configurer',78,278,74,20,8,false,cardTheme.textMuted,'center');
+            status.textContent = !val('memberPublicId') ? 'Charge un membre après avoir initialisé la vérification dans Apps Script.' : payload.length > 800 ? 'L’adresse est trop longue pour ce format de carte.' : 'Vérifie l’URL HTTPS de la Web App et l’identifiant de vérification du membre.';
+            textBox(ctx, 'QR à configurer', 78, 278, 74, 20, 8, false, cardTheme.textMuted, 'center');
         }
-        textBox(ctx,val('memberId'),45,322,140,9,6.5,true,cardTheme.primary,'center');
-        textBox(ctx,'Rattaché à ASEGUIM Central',24,334,190,8,6.5,true,cardTheme.textDark,'center');
-        textBox(ctx,'Sous l’égide du Conseil Consultatif (CC)',24,345,190,7,5.5,false,cardTheme.textMuted,'center');
+        textBox(ctx, val('memberId'), 45, 322, 140, 9, 6.5, true, cardTheme.primary, 'center');
+        textBox(ctx, 'Rattaché à ASEGUIM Central', 24, 334, 190, 8, 6.5, true, cardTheme.textDark, 'center');
+        textBox(ctx, 'Sous l’égide du Conseil Consultatif (CC)', 24, 345, 190, 7, 5.5, false, cardTheme.textMuted, 'center');
         ctx.restore();
     }
 
@@ -887,26 +992,28 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
     }
     
     function downloadSingleCard(id, suffix) {
-        const canvas = document.getElementById(id);
-        const link = document.createElement('a');
-        const rawName = document.getElementById('memberName').value.trim() || 'Membre';
-        const formattedName = rawName.replace(/[^a-zA-Z0-9]/g, '_');
-        
-        link.download = `${formattedName}_${suffix}_Portrait.png`;
         drawCards();
-        try {
-            link.href=canvas.toDataURL('image/png');
-            link.click();
-        } catch {
-            document.getElementById('mediaStatus').textContent='Export bloqué par les permissions d’une image distante. Importe les médias depuis ton ordinateur puis réessaie.';
-        }
+        requestAnimationFrame(() => {
+            const canvas = document.getElementById(id);
+            const link = document.createElement('a');
+            const rawName = document.getElementById('memberName').value.trim() || 'Membre';
+            const formattedName = rawName.replace(/[^a-zA-Z0-9]/g, '_');
+
+            link.download = `${formattedName}_${suffix}_Portrait.png`;
+            try {
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } catch {
+                document.getElementById('mediaStatus').textContent = 'Export bloqué par les permissions d’une image distante. Importe les médias depuis ton ordinateur puis réessaie.';
+            }
+        });
     }
 
     function downloadBothCards() {
         downloadSingleCard('frontCanvas', 'Recto');
         setTimeout(() => {
             downloadSingleCard('backCanvas', 'Verso');
-        }, 250);
+        }, 400);
     }
 
     // Requête sécurisée en POST (aucun jeton dans l'URL)
@@ -943,13 +1050,88 @@ Based on jsqrencode | (C) 2010 tz@execpc.com | GPL v3 License
             if(!Array.isArray(data))throw new Error(data && data.error ? String(data.error) : 'Format inattendu : un tableau de membres est attendu.');
             if(data.some(m=>!m || typeof m!=='object' || Array.isArray(m)))throw new Error('Une fiche membre a un format invalide.');
             listeMembres=data;indexCourant=0;
-            if(!data.length){clearMember();updatePagination();drawCards();status.textContent='Aucun membre trouvé.';return;}
+            const searchInput = document.getElementById('memberSearchInput');
+            if(!data.length){
+                searchInput.disabled = true;
+                effacerRecherche();
+                clearMember();updatePagination();drawCards();status.textContent='Aucun membre trouvé.';return;
+            }
+            searchInput.disabled = false;
+            effacerRecherche();
             afficherMembreActuel();
             status.textContent=data.length+' membre(s) chargé(s). Les modifications du formulaire restent locales.';
         } catch(error) {
             if(controller!==memberLoadController)return;
             status.textContent=error.name==='AbortError'?'Le chargement a dépassé 25 secondes. Réessaie.':'Chargement impossible : '+error.message;
         } finally {clearTimeout(timeout);}
+    }
+
+    // Recherche instantanée par nom ou numéro de membre
+    function normalizeSearch(str) {
+        return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    }
+
+    function rechercherMembre() {
+        const input = document.getElementById('memberSearchInput');
+        const resultsBox = document.getElementById('memberSearchResults');
+        const clearBtn = document.getElementById('clearSearchBtn');
+        const q = normalizeSearch(input.value);
+
+        clearBtn.hidden = !input.value.length;
+
+        if (!q || !listeMembres.length) {
+            resultsBox.hidden = true;
+            resultsBox.innerHTML = '';
+            return;
+        }
+
+        const matches = [];
+        listeMembres.forEach((m, idx) => {
+            const nom = firstValue(m, memberMapping.memberName);
+            const num = firstValue(m, memberMapping.memberId);
+            const role = firstValue(m, memberMapping.memberRole);
+            if (normalizeSearch(nom).includes(q) || normalizeSearch(num).includes(q)) {
+                matches.push({ idx, nom: nom || 'Sans nom', num: num || 'Sans numéro', role });
+            }
+        });
+
+        resultsBox.innerHTML = '';
+        if (!matches.length) {
+            const empty = document.createElement('div');
+            empty.className = 'search-empty';
+            empty.textContent = 'Aucun membre trouvé pour « ' + input.value.trim() + ' ».';
+            resultsBox.appendChild(empty);
+        } else {
+            matches.slice(0, 8).forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'search-result-item';
+                const title = document.createElement('strong');
+                title.textContent = item.nom;
+                const meta = document.createElement('span');
+                meta.className = 'search-result-meta';
+                meta.textContent = item.num + (item.role ? ' • ' + item.role : '');
+                btn.appendChild(title);
+                btn.appendChild(meta);
+                btn.onclick = () => {
+                    indexCourant = item.idx;
+                    resultsBox.hidden = true;
+                    afficherMembreActuel();
+                };
+                resultsBox.appendChild(btn);
+            });
+        }
+        resultsBox.hidden = false;
+    }
+
+    function effacerRecherche() {
+        const input = document.getElementById('memberSearchInput');
+        const resultsBox = document.getElementById('memberSearchResults');
+        const clearBtn = document.getElementById('clearSearchBtn');
+        input.value = '';
+        clearBtn.hidden = true;
+        resultsBox.hidden = true;
+        resultsBox.innerHTML = '';
     }
 
     const memberMapping={
